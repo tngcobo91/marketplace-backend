@@ -1,0 +1,154 @@
+
+// Prisma schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum ListingStatus {
+  PENDING_REVIEW
+  LIVE
+  FINALIZING_BID
+  SOLD
+  CLOSED
+  REJECTED
+}
+
+enum PaymentMethod {
+  DIRECT
+  ESCROW
+}
+
+enum TransactionStatus {
+  PENDING_PAYMENT
+  PAID
+  RELEASED
+  CANCELLED
+  REFUNDED
+}
+
+model User {
+  id               String   @id @default(cuid())
+  name             String
+  email            String   @unique
+  passwordHash     String
+  isSeller         Boolean  @default(false)
+  sellerVerified   Boolean  @default(false)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  verification     SellerVerification?
+  listings         Listing[]
+  bids             Bid[]
+  wishlist         WishlistItem[]
+  notifications    Notification[]
+  transactionsBuy  Transaction[] @relation("BuyTransactions")
+  transactionsSell Transaction[] @relation("SellTransactions")
+}
+
+model SellerVerification {
+  id          String   @id @default(cuid())
+  user        User     @relation(fields: [userId], references: [id])
+  userId      String   @unique
+  fullName    String
+  phone       String
+  address     String
+  idNumber    String
+  idDocUrl    String
+  selfieUrl   String
+  bankAccount String
+  status      String   @default("PENDING") // PENDING, APPROVED, REJECTED
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model Category {
+  id       String    @id @default(cuid())
+  name     String    @unique
+  slug     String    @unique
+  listings Listing[]
+}
+
+model Listing {
+  id                  String         @id @default(cuid())
+  seller              User           @relation(fields: [sellerId], references: [id])
+  sellerId            String
+  title               String
+  description         String
+  priceCents          Int
+  status              ListingStatus  @default(PENDING_REVIEW)
+  category            Category?      @relation(fields: [categoryId], references: [id])
+  categoryId          String?
+  images              ListingImage[]
+  liveBidEndAt        DateTime?
+  acceptedBid         Bid?           @relation("AcceptedBid", fields: [acceptedBidId], references: [id])
+  acceptedBidId       String?
+  finalizingDeadline  DateTime?
+  listingFeePaid      Boolean        @default(false)
+  approvedAt          DateTime?
+  createdAt           DateTime       @default(now())
+  updatedAt           DateTime       @updatedAt
+  bids                Bid[]
+}
+
+model ListingImage {
+  id        String   @id @default(cuid())
+  listing   Listing  @relation(fields: [listingId], references: [id])
+  listingId String
+  url       String
+  order     Int
+}
+
+model Bid {
+  id         String   @id @default(cuid())
+  listing    Listing  @relation(fields: [listingId], references: [id])
+  listingId  String
+  bidder     User     @relation(fields: [bidderId], references: [id])
+  bidderId   String
+  amountCents Int
+  createdAt  DateTime @default(now())
+  // Accepted link
+  listingAccepted Listing? @relation("AcceptedBid")
+}
+
+model Transaction {
+  id            String            @id @default(cuid())
+  listing       Listing           @relation(fields: [listingId], references: [id])
+  listingId     String            @unique
+  buyer         User              @relation("BuyTransactions", fields: [buyerId], references: [id])
+  buyerId       String
+  seller        User              @relation("SellTransactions", fields: [sellerId], references: [id])
+  sellerId      String
+  amountCents   Int
+  method        PaymentMethod
+  escrowFeePct  Int               @default(5)
+  status        TransactionStatus @default(PENDING_PAYMENT)
+  paymentDueAt  DateTime
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+}
+
+model WishlistItem {
+  id        String   @id @default(cuid())
+  user      User     @relation(fields: [userId], references: [id])
+  userId    String
+  keyword   String?
+  category  Category? @relation(fields: [categoryId], references: [id])
+  categoryId String?
+  createdAt DateTime @default(now())
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  user      User     @relation(fields: [userId], references: [id])
+  userId    String
+  title     String
+  body      String
+  createdAt DateTime @default(now())
+  read      Boolean  @default(false)
+}
